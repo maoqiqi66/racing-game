@@ -20,7 +20,7 @@ export const CONFIG = {
     accel: 470,
     maxSpeed: 640,
     grip: 8.5,
-    driftGrip: 1.7,
+    driftGrip: 2.2,
     turnRate: 2.75,
   },
   // AI field: 4 rivals, each a different silhouette colour and skill

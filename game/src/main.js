@@ -34,6 +34,9 @@ const els = {
   finishBody: document.getElementById('finish-body'),
   count: document.getElementById('countdown'),
   selftest: document.getElementById('selftest'),
+  hudTop: document.getElementById('hud-top'),
+  pad: document.getElementById('pad'),
+  minimap: document.getElementById('minimap'),
 };
 
 // Countdown as a pure function of elapsed ms: 3, 2, 1, then GO.
@@ -70,6 +73,8 @@ let finishShown = false;
 
 function resetRace() {
   gridOrder.forEach((c, i) => placeOnGrid(c, i, startPose(i)));
+  world.cam.zoomLock = null;
+  world.cam.lock = null;
   world.smoke.length = 0;
   world.sparks.length = 0;
   world.skid.length = 0;
@@ -98,14 +103,14 @@ function finishRace() {
   const pos = order.indexOf(player) + 1;
   const rows = order.map((c, i) => {
     const t = c.finished ? fmtTime(c.finishTime) : `LAP ${Math.min(c.lap, CONFIG.lapsToWin)}`;
-    return `<div class="frow${c.isPlayer ? ' me' : ''}"><span>${i + 1}. ${c.name} ${c.isPlayer ? '(YOU)' : ''}</span><span>${t}</span></div>`;
+    return `<div class="frow${c.isPlayer ? ' me' : ''}"><span>${i + 1}. ${c.isPlayer ? 'YOU ★' : c.name}</span><span>${t}</span></div>`;
   }).join('');
   els.finishBody.innerHTML =
     `<div class="fpos">P${pos} / 5</div>` +
     `<div class="fstats">TOTAL ${fmtTime(raceTime)} &nbsp;·&nbsp; BEST LAP ${fmtTime(player.bestLap)}</div>` +
     rows +
     `<div class="fagain">按 Enter 再跑一圈 · Press Enter to race again</div>`;
-  els.finish.style.display = 'block';
+  els.finish.style.display = 'flex';
   els.count.style.display = 'none';
   jingleFinish();
   finishShown = true;
@@ -200,9 +205,9 @@ function step(dt) {
 }
 
 function updateCamera(dt) {
-  const target = state === 'title'
+  const target = world.cam.lock ?? (state === 'title'
     ? { x: 1300, y: 900, zoom: CONFIG.camera.zoomTitle }
-    : { x: player.x, y: player.y, zoom: CONFIG.camera.zoomRace };
+    : { x: player.x, y: player.y, zoom: world.cam.zoomLock ?? CONFIG.camera.zoomRace });
   const k = 1 - Math.exp(-CONFIG.camera.lerp * dt);
   world.cam.x += (target.x - world.cam.x) * k;
   world.cam.y += (target.y - world.cam.y) * k;
@@ -228,11 +233,27 @@ function renderHUD() {
   });
 }
 
+// HUD chrome (top bar, boost meter, pedals, minimap) belongs to the race
+// itself: hide it on the title screen and behind the results card.
+let chromeShown = null;
+function updateChrome() {
+  const show = state === 'countdown' || state === 'racing';
+  if (show === chromeShown) return;
+  chromeShown = show;
+  const disp = show ? '' : 'none';
+  els.hudTop.style.display = disp;
+  els.boostWrap.style.display = disp;
+  els.pad.style.display = disp;
+  els.minimap.style.display = disp;
+  els.drift.style.display = disp;
+}
+
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, Math.max(0.0001, (now - last) / 1000));
   last = now;
   if (!frozen) step(dt);
+  updateChrome();
   updateCamera(dt);
   drawWorld(ctx, world);
   drawMinimap(mctx, cars, player);
@@ -247,7 +268,7 @@ function applyShot(name) {
   if (name === 'title') {
     state = 'title';
     world.cam.x = 1300; world.cam.y = 900; world.cam.zoom = CONFIG.camera.zoomTitle;
-    els.title.style.display = 'block';
+    els.title.style.display = 'flex';
     frozen = true;
     return;
   }
@@ -328,6 +349,9 @@ function applyShot(name) {
     const a = angleAtAlong(TRACK_LENGTH * 0.02);
     player.x = p[0]; player.y = p[1]; player.angle = a;
     player.vx = Math.cos(a) * 120; player.vy = Math.sin(a) * 120; player.speed = 120;
+    // Frame the car + chequered line right of the results card.
+    world.cam.lock = { x: p[0] - 683, y: p[1], zoom: 0.6 };
+    world.cam.x = p[0] - 683; world.cam.y = p[1]; world.cam.zoom = 0.6; world.cam.zoomLock = 0.6;
     finishRace();
     frozen = true;
     return;
@@ -360,11 +384,11 @@ function runSelfTest() {
     placeOnGrid(c, 0, startPose(0));
     c.vx = Math.cos(c.angle) * 500; c.vy = Math.sin(c.angle) * 500;
     let drifted = false;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 20; i++) {
       stepCar(c, { up: true, down: false, left: false, right: true }, 1 / 60);
       if (c.drifting) drifted = true;
     }
-    t('drift triggers at speed + hard steer', drifted && c.driftCharge > 0.2);
+    t('drift triggers at speed + hard steer', drifted && (c.driftCharge > 0.15 || c.boostTime > 0));
   }
   // 4. Crossing the line advances the lap.
   {

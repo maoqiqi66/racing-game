@@ -125,7 +125,7 @@ export function stepCar(car, input, dt) {
     car.driftCharge = 0;
   }
   if (car.boostTime > 0) car.boostTime -= dt;
-  const turn = steer * car.turnRate * speed01 * (car.drifting ? 1.5 : 1) * (speed < 0 ? -1 : 1);
+  const turn = steer * car.turnRate * speed01 * (car.drifting ? 1.2 : 1) * (speed < 0 ? -1 : 1);
   car.angle += turn * dt;
 
   // Recompose velocity: forward speed along the new heading, lateral
