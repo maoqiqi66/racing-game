@@ -105,10 +105,10 @@ export function curvatureAhead(along, span) {
 }
 
 export function startPose(slot) {
-  // Grid slots behind the line: two columns, staggered.
+  // Grid slots before the line: two columns, staggered.
   const col = slot % 2;
   const row = Math.floor(slot / 2);
-  const along = TRACK_LENGTH - 46 - row * 62;
+  const along = 46 + row * 62;
   const p = pointAtAlong(along);
   const ang = angleAtAlong(along);
   const nx = Math.cos(ang + Math.PI / 2);
